@@ -58,8 +58,9 @@ chrome.commands.onCommand.addListener((command) => {
 // The native file dialog can close the action popup (especially on Wayland),
 // which would kill the picker before it saves anything. Open resume picking in
 // its own small extension window created by the service worker instead.
-async function openResumePicker() {
-  const url = chrome.runtime.getURL("resume.html");
+async function openResumePicker(slot) {
+  const safeSlot = Math.max(1, Math.min(5, Number(slot) || 1));
+  const url = chrome.runtime.getURL(`resume.html?slot=${safeSlot}`);
   try {
     await chrome.windows.create({ url, type: "popup", width: 520, height: 320, focused: true });
     return true;
@@ -70,7 +71,7 @@ async function openResumePicker() {
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.action === "OPEN_RESUME_PICKER") {
-    openResumePicker().then((ok) => sendResponse({ ok })).catch(() => sendResponse({ ok: false }));
+    openResumePicker(msg.slot).then((ok) => sendResponse({ ok })).catch(() => sendResponse({ ok: false }));
     return true; // async
   }
 });

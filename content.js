@@ -217,7 +217,42 @@
     return parts.filter(Boolean);
   }
 
-  function matchField(el, profile) {
+  // Custom fields added by the user in the popup (e.g. SSC year, SSC
+  // percentage) become dynamic field definitions matched by their label.
+  function customLabelVariants(label) {
+    const base = norm(label);
+    if (!base) return [];
+    const variants = new Set([base]);
+    if (/\bpassing\b/.test(base)) {
+      variants.add(base.replace(/\bpassing\b\s*/g, "").trim());
+    } else if (/\byear\b/.test(base)) {
+      variants.add(base.replace(/\byear\b/g, "passing year"));
+    }
+    if (/\bpercentage\b/.test(base)) {
+      variants.add(base.replace(/\bpercentage\b/g, "percent"));
+    } else if (/\bpercent\b/.test(base)) {
+      variants.add(base.replace(/\bpercent\b/g, "percentage"));
+    }
+    return [...variants].filter(Boolean);
+  }
+
+  function buildCustomFieldDefs(profile) {
+    const fields = Array.isArray(profile.customFields) ? profile.customFields : [];
+    const defs = [];
+    const values = {};
+    fields.forEach((item, index) => {
+      if (!item || typeof item !== "object") return;
+      const label = String(item.label || "").trim();
+      const value = String(item.value || "").trim();
+      if (!label || !value) return;
+      const key = `__custom_${index}`;
+      values[key] = value;
+      defs.push({ key, keys: customLabelVariants(label) });
+    });
+    return { defs, values };
+  }
+
+  function matchField(el, profile, extraDefs) {
     // 1. autocomplete attribute wins
     const ac = norm(el.autocomplete || (el.getAttribute && el.getAttribute("autocomplete")) || "");
     if (ac) {
@@ -238,7 +273,7 @@
 
     // 3. keyword match against combined signals
     const sig = " " + sigJoined + " ";
-    const allDefs = [...FIELDS, ...FALLBACKS];
+    const allDefs = [...FIELDS, ...(extraDefs || []), ...FALLBACKS];
     let best = null, bestLen = 0;
     for (const def of allDefs) {
       if (profile[def.key] == null || profile[def.key] === "") continue;
@@ -353,6 +388,14 @@
     return true;
   }
 
+  function hasProfileValue(value) {
+    if (value == null) return false;
+    if (typeof value === "string") return value.trim() !== "";
+    if (Array.isArray(value)) return value.some((item) => hasProfileValue(item));
+    if (typeof value === "object") return Object.values(value).some((item) => hasProfileValue(item));
+    return true;
+  }
+
   async function getProfile() {
     try {
       const stored = await chrome.storage.local.get(null);
@@ -360,7 +403,7 @@
       const data = Object.fromEntries(
         Object.entries(stored || {}).filter(([k]) => !k.startsWith("__"))
       );
-      const hasStored = Object.keys(data).some((k) => data[k] !== "" && data[k] != null);
+      const hasStored = Object.entries(data).some(([, value]) => hasProfileValue(value));
       if (hasStored) return { ...EMPTY_PROFILE, ...data };
     } catch (e) { /* storage unavailable (edge cases) */ }
     return { ...EMPTY_PROFILE };
@@ -374,7 +417,7 @@
     dob: "", gender: "", jobTitle: "", company: "", experience: "",
     currentCTC: "", expectedCTC: "", noticePeriod: "", linkedin: "",
     github: "", portfolio: "", website: "", skills: "", summary: "", coverLetter: "",
-    authorization: "",
+    authorization: "", customFields: [],
   };
 
   function splitFullName(full) {
@@ -410,12 +453,14 @@
   // chrome.storage.local. Here we rebuild it as a File and attach it to the
   // page's file input via DataTransfer (the only way browsers allow scripts
   // to attach a file without opening the native file picker).
-  const RESUME_KEY = "__qja_resume";
+  const RESUME_KEYS = ["__qja_resume", "__qja_resume_2", "__qja_resume_3", "__qja_resume_4", "__qja_resume_5"];
+  const ACTIVE_RESUME_KEY = "__qja_active_resume";
 
   async function getResume() {
     try {
-      const stored = await chrome.storage.local.get(RESUME_KEY);
-      return stored?.[RESUME_KEY] || null;
+      const stored = await chrome.storage.local.get([ACTIVE_RESUME_KEY, ...RESUME_KEYS]);
+      const slot = Math.max(1, Math.min(5, Number(stored?.[ACTIVE_RESUME_KEY]) || 1));
+      return stored?.[RESUME_KEYS[slot - 1]] || null;
     } catch (e) { return null; }
   }
 
@@ -543,8 +588,11 @@
 
   async function fillAll() {
     const profile = await getProfile();
-    const hasData = Object.values(profile).some((v) => typeof v === "string" ? v.trim() !== "" : v != null);
+    const hasData = Object.entries(profile).some(([key, value]) => !key.startsWith("__") && hasProfileValue(value));
     if (!hasData) return { filled: 0, skipped: 0, total: 0, details: [], noProfile: true };
+    // Dynamic definitions for user-defined custom fields (SSC year, etc.).
+    const customDefs = buildCustomFieldDefs(profile);
+    const matchProfile = { ...profile, ...customDefs.values };
     // derive fullName if empty; split it if first/last empty
     if (!profile.fullName && (profile.firstName || profile.lastName)) {
       profile.fullName = `${profile.firstName || ""} ${profile.lastName || ""}`.trim();
@@ -573,9 +621,9 @@
         }
         const cur = el.isContentEditable ? (el.textContent || "") : (el.value || "");
         if (cur && el.tagName !== "SELECT") { skipped++; continue; } // don't clobber user-typed values
-        const key = matchField(el, profile);
-        if (key && profile[key]) {
-          let value = profile[key];
+        const key = matchField(el, matchProfile, customDefs.defs);
+        if (key && matchProfile[key]) {
+          let value = matchProfile[key];
           if (key === "skills") {
             const slot = numberedSkillIndex(el);
             if (slot) value = skillValues[slot - 1] || "";

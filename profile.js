@@ -33,5 +33,7 @@ const DEFAULT_PROFILE = {
   skills: "", // comma-separated, e.g. "JavaScript, React, SQL"
   summary: "",
   coverLetter: "",
-  authorization: "" // work authorization / visa sponsorship helper
+  authorization: "", // work authorization / visa sponsorship helper
+  // User-defined fields: [{ id, label, value }] — e.g. SSC year, SSC percentage
+  customFields: []
 };

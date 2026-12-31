@@ -2,7 +2,9 @@
  * Opened in its own small window from the popup so the native OS file dialog
  * can't close the extension popup before the chosen file is read and saved.
  * Stored as base64 in chrome.storage.local and reused by content.js. */
-const RESUME_KEY = "__qja_resume";
+const slot = Math.max(1, Math.min(5, Number(new URLSearchParams(location.search).get("slot")) || 1));
+const RESUME_KEY = slot === 1 ? "__qja_resume" : `__qja_resume_${slot}`;
+const ACTIVE_RESUME_KEY = "__qja_active_resume";
 const MAX_RESUME_BYTES = 10 * 1024 * 1024;
 const fileInput = document.getElementById("file");
 const statusEl = document.getElementById("status");
@@ -96,7 +98,7 @@ fileInput.addEventListener("change", async () => {
       data,
       savedAt: Date.now(),
     };
-    await chrome.storage.local.set({ [RESUME_KEY]: resume });
+    await chrome.storage.local.set({ [RESUME_KEY]: resume, [ACTIVE_RESUME_KEY]: slot });
     const size = formatBytes(resume.size);
     currentEl.textContent = size ? `Current: ${resume.name} · ${size}` : `Current: ${resume.name}`;
     statusEl.className = "ok";

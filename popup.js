@@ -11,8 +11,9 @@ const FIELDS = [
   ["currentCTC", "Current CTC"], ["expectedCTC", "Expected CTC"],
   ["noticePeriod", "Notice period"], ["linkedin", "LinkedIn"],
   ["github", "GitHub"], ["portfolio", "Portfolio"],
-  ["website", "Website"], ["skills", "Skills (comma separated)"], ["summary", "Summary"],
-  ["coverLetter", "Cover letter"], ["authorization", "Work authorization"],
+  ["website", "Website"], ["skills", "Skills (comma separated)", "textarea"],
+  ["summary", "Summary", "textarea"], ["coverLetter", "Cover letter", "textarea"],
+  ["authorization", "Work authorization"],
 ];
 
 const form = document.getElementById("form");
@@ -20,17 +21,22 @@ const status = document.getElementById("status");
 const detailsEl = document.getElementById("profileDetails");
 const firstRunHint = document.getElementById("firstRunHint");
 const draftHint = document.getElementById("draftHint");
+const customList = document.getElementById("customList");
+const customLabel = document.getElementById("customLabel");
+const customValue = document.getElementById("customValue");
+const addCustomBtn = document.getElementById("addCustomBtn");
 
-// Saved resume (base64 in chrome.storage.local under a meta key so the
-// profile readers ignore it). Picked once in a dedicated picker window,
-// reused on every page.
-const RESUME_KEY = "__qja_resume";
-const resumePickBtn = document.getElementById("resumePickBtn");
-const resumeRemoveBtn = document.getElementById("resumeRemoveBtn");
-const resumeName = document.getElementById("resumeName");
+// Five resume slots stored as base64 in chrome.storage.local under __ keys so
+// the profile readers ignore them. One slot is marked active.
+const RESUME_KEYS = ["__qja_resume", "__qja_resume_2", "__qja_resume_3", "__qja_resume_4", "__qja_resume_5"];
+const ACTIVE_RESUME_KEY = "__qja_active_resume";
+const resumeSlotsEl = document.getElementById("resumeSlots");
 const resumeHint = document.getElementById("resumeHint");
-const RESUME_HINT_DEFAULT = resumeHint ? resumeHint.textContent : "";
-let savedResume = null;
+let savedResumes = {};
+let activeResumeSlot = 1;
+
+let customFields = [];
+let customSeq = 0;
 
 // Pop-out mode: when opened as a full tab (?popout=1) the page persists
 // across tab/window switches, so copy-paste never closes it.
@@ -69,27 +75,40 @@ function collectForm() {
   document.querySelectorAll("[data-key]").forEach((el) => (data[el.dataset.key] = el.value));
   return data;
 }
+function collectDraft() {
+  return {
+    values: collectForm(),
+    customFields: customFields.map((item) => ({ ...item })),
+    updatedAt: Date.now(),
+  };
+}
 let draftTimer = null;
+let draftRevision = 0;
+function cancelDraftSave() {
+  clearTimeout(draftTimer);
+  draftTimer = null;
+  draftRevision += 1;
+}
 function scheduleDraftSave() {
   clearTimeout(draftTimer);
+  const revision = ++draftRevision;
   draftTimer = setTimeout(async () => {
-    await sessionSet({ values: collectForm(), updatedAt: Date.now() });
+    if (revision !== draftRevision) return;
+    await sessionSet(collectDraft());
+    if (revision !== draftRevision) return;
     if (draftHint) {
       draftHint.style.display = "block";
       draftHint.textContent = "Typing auto-saved — safe to switch tabs, nothing is lost.";
     }
-  }, 400);
+  }, 350);
 }
 
-// Build inputs
-const TEXTAREA_KEYS = ["skills", "summary", "coverLetter"];
-for (const [key, label] of FIELDS) {
+// Build standard inputs
+for (const [key, label, kind] of FIELDS) {
   const l = document.createElement("label");
   l.textContent = label;
-  const isTextarea = TEXTAREA_KEYS.includes(key);
-  const inp = isTextarea
-    ? document.createElement("textarea")
-    : document.createElement("input");
+  const isTextarea = kind === "textarea";
+  const inp = isTextarea ? document.createElement("textarea") : document.createElement("input");
   inp.id = "f_" + key;
   inp.dataset.key = key;
   if (key === "skills") {
@@ -104,10 +123,134 @@ for (const [key, label] of FIELDS) {
   form.appendChild(l);
 }
 
+// ---- Custom fields (e.g. SSC year, SSC percentage) ----
+function newCustomId() {
+  customSeq += 1;
+  return `custom_${Date.now().toString(36)}_${customSeq}`;
+}
+
+function cleanText(value) {
+  return value == null ? "" : String(value).trim();
+}
+
+function normalizeCustomFields(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const out = [];
+  list.forEach((raw) => {
+    if (!raw || typeof raw !== "object") return;
+    const label = cleanText(raw.label);
+    const value = cleanText(raw.value);
+    if (!label && !value) return;
+    let id = typeof raw.id === "string" && raw.id ? raw.id : newCustomId();
+    if (seen.has(id)) id = newCustomId();
+    seen.add(id);
+    out.push({ id, label, value });
+  });
+  return out;
+}
+
+function renderCustomFields() {
+  if (!customList) return;
+  customList.innerHTML = "";
+
+  if (!customFields.length) {
+    const empty = document.createElement("div");
+    empty.className = "custom-empty";
+    empty.textContent = "No extra fields added yet.";
+    customList.appendChild(empty);
+    return;
+  }
+
+  customFields.forEach((item) => {
+    const row = document.createElement("div");
+    row.className = "custom-item";
+    row.dataset.customId = item.id;
+
+    const labelInput = document.createElement("input");
+    labelInput.type = "text";
+    labelInput.placeholder = "Field name";
+    labelInput.value = item.label || "";
+    labelInput.dataset.customProp = "label";
+    labelInput.setAttribute("aria-label", "Field name");
+
+    const valueInput = document.createElement("input");
+    valueInput.type = "text";
+    valueInput.placeholder = "Value";
+    valueInput.value = item.value || "";
+    valueInput.dataset.customProp = "value";
+    valueInput.setAttribute("aria-label", "Field value");
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "custom-remove";
+    remove.title = "Remove field";
+    remove.setAttribute("aria-label", "Remove field");
+    remove.textContent = "×";
+
+    row.appendChild(labelInput);
+    row.appendChild(valueInput);
+    row.appendChild(remove);
+    customList.appendChild(row);
+  });
+}
+
+function addCustomField() {
+  const label = customLabel.value.trim();
+  const value = customValue.value.trim();
+  if (!label) {
+    customLabel.focus();
+    return;
+  }
+  if (!value) {
+    customValue.focus();
+    return;
+  }
+  customFields.push({ id: newCustomId(), label, value });
+  customLabel.value = "";
+  customValue.value = "";
+  renderCustomFields();
+  scheduleDraftSave();
+  customLabel.focus();
+}
+
+addCustomBtn?.addEventListener("click", addCustomField);
+customLabel?.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") { event.preventDefault(); addCustomField(); }
+});
+customValue?.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") { event.preventDefault(); addCustomField(); }
+});
+customList?.addEventListener("input", (event) => {
+  const target = event.target;
+  const row = target?.closest?.(".custom-item");
+  if (!row) return;
+  const item = customFields.find((entry) => entry.id === row.dataset.customId);
+  if (!item) return;
+  const prop = target.dataset.customProp;
+  if (prop === "label" || prop === "value") item[prop] = target.value;
+  scheduleDraftSave();
+});
+customList?.addEventListener("click", (event) => {
+  const remove = event.target?.closest?.(".custom-remove");
+  if (!remove) return;
+  const row = remove.closest(".custom-item");
+  if (!row) return;
+  customFields = customFields.filter((entry) => entry.id !== row.dataset.customId);
+  renderCustomFields();
+  scheduleDraftSave();
+});
+
+function hasValue(value) {
+  if (value == null) return false;
+  if (typeof value === "string") return value.trim() !== "";
+  if (Array.isArray(value)) return value.some((item) => hasValue(item));
+  if (typeof value === "object") return Object.values(value).some((item) => hasValue(item));
+  return true;
+}
+
 function isEmptyProfile(obj) {
-  return !obj || !Object.entries(obj).some(([k, v]) =>
-    !k.startsWith("__") && (typeof v === "string" ? v.trim() !== "" : v != null && v !== "")
-  );
+  return !obj || !Object.entries(obj).some(([key, value]) => !key.startsWith("__") && hasValue(value));
 }
 
 function formatBytes(n) {
@@ -117,30 +260,110 @@ function formatBytes(n) {
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function renderResume() {
-  if (!resumeName) return;
-  if (savedResume && savedResume.name) {
-    const size = formatBytes(savedResume.size);
-    resumeName.textContent = size ? `${savedResume.name} · ${size}` : savedResume.name;
-    resumeName.title = savedResume.name;
-    resumeName.classList.remove("empty");
-    if (resumeRemoveBtn) resumeRemoveBtn.hidden = false;
-    if (resumePickBtn) resumePickBtn.textContent = "Replace";
-  } else {
-    resumeName.textContent = "No resume selected";
-    resumeName.title = "";
-    resumeName.classList.add("empty");
-    if (resumeRemoveBtn) resumeRemoveBtn.hidden = true;
-    if (resumePickBtn) resumePickBtn.textContent = "Choose file";
+function slotKey(slot) {
+  return RESUME_KEYS[slot - 1];
+}
+
+function renderResumeSlots() {
+  if (!resumeSlotsEl) return;
+  resumeSlotsEl.innerHTML = "";
+  for (let slot = 1; slot <= 5; slot++) {
+    const resume = savedResumes[slotKey(slot)];
+    const hasFile = Boolean(resume?.name);
+    const isActive = activeResumeSlot === slot;
+
+    const row = document.createElement("div");
+    row.className = `resume-slot${isActive ? " active" : ""}`;
+
+    const radioLabel = document.createElement("label");
+    radioLabel.className = "resume-radio";
+    radioLabel.title = `Use Resume ${slot} as the active resume`;
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    radio.name = "activeResume";
+    radio.checked = isActive;
+    radio.addEventListener("change", async () => {
+      if (!radio.checked) return;
+      activeResumeSlot = slot;
+      renderResumeSlots();
+      try { await chrome.storage.local.set({ [ACTIVE_RESUME_KEY]: slot }); } catch (e) { /* ignore */ }
+    });
+    const radioText = document.createElement("span");
+    radioText.textContent = `Resume ${slot}`;
+    radioLabel.appendChild(radio);
+    radioLabel.appendChild(radioText);
+    row.appendChild(radioLabel);
+
+    const name = document.createElement("span");
+    name.className = `resume-slot-name${hasFile ? "" : " empty"}`;
+    const size = hasFile ? formatBytes(resume.size) : "";
+    name.textContent = hasFile ? `${resume.name}${size ? ` · ${size}` : ""}` : "No file chosen";
+    name.title = resume?.name || "";
+    row.appendChild(name);
+
+    const choose = document.createElement("button");
+    choose.type = "button";
+    choose.className = "minibtn";
+    choose.textContent = hasFile ? "Replace" : "Choose";
+    choose.addEventListener("click", () => openResumePicker(slot));
+    row.appendChild(choose);
+
+    if (hasFile) {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "minibtn";
+      remove.textContent = "Remove";
+      remove.addEventListener("click", async () => {
+        const wasActive = activeResumeSlot === slot;
+        try { await chrome.storage.local.remove(slotKey(slot)); } catch (e) { /* ignore */ }
+        delete savedResumes[slotKey(slot)];
+        if (wasActive) {
+          const fallback = [1, 2, 3, 4, 5].find((other) => other !== slot && savedResumes[slotKey(other)]?.name);
+          if (fallback) {
+            activeResumeSlot = fallback;
+            try { await chrome.storage.local.set({ [ACTIVE_RESUME_KEY]: fallback }); } catch (e) { /* ignore */ }
+          }
+        }
+        renderResumeSlots();
+      });
+      row.appendChild(remove);
+    }
+
+    resumeSlotsEl.appendChild(row);
   }
 }
 
-async function loadResume() {
+async function openResumePicker(slot) {
+  if (resumeHint) resumeHint.textContent = `Opening Resume ${slot} picker…`;
   try {
-    const stored = await chrome.storage.local.get(RESUME_KEY);
-    savedResume = stored?.[RESUME_KEY] || null;
-  } catch (e) { savedResume = null; }
-  renderResume();
+    const res = await chrome.runtime.sendMessage({ action: "OPEN_RESUME_PICKER", slot });
+    if (!res?.ok) throw new Error("picker failed");
+  } catch (e) {
+    try {
+      await chrome.windows.create({
+        url: chrome.runtime.getURL(`resume.html?slot=${slot}`),
+        type: "popup",
+        width: 520,
+        height: 320,
+        focused: true,
+      });
+    } catch (e2) {
+      if (resumeHint) resumeHint.textContent = "Could not open resume picker — try again or use Open in tab.";
+    }
+  }
+}
+
+async function loadResumes() {
+  try {
+    const stored = await chrome.storage.local.get([ACTIVE_RESUME_KEY, ...RESUME_KEYS]);
+    savedResumes = {};
+    RESUME_KEYS.forEach((key) => { savedResumes[key] = stored?.[key] || null; });
+    activeResumeSlot = Math.max(1, Math.min(5, Number(stored?.[ACTIVE_RESUME_KEY]) || 1));
+  } catch (e) {
+    savedResumes = {};
+    activeResumeSlot = 1;
+  }
+  renderResumeSlots();
 }
 
 async function loadProfile() {
@@ -148,21 +371,30 @@ async function loadProfile() {
   try { stored = await chrome.storage.local.get(null); } catch (e) {}
   const base = (typeof DEFAULT_PROFILE !== "undefined" ? DEFAULT_PROFILE : {});
   const savedAt = stored[SAVE_TS_KEY] || 0;
-  let draftValues = null;
+
+  let draft = null;
   try {
     const d = await sessionGet();
-    const draft = d && d[DRAFT_KEY];
-    if (draft?.values && Object.values(draft.values).some((v) => (v || "").trim?.() !== "")) {
-      // Restore unsaved typing if it is newer than the last explicit Save
-      // (or if nothing was ever saved).
-      if (isEmptyProfile(stored) || (draft.updatedAt || 0) > savedAt) draftValues = draft.values;
-    }
+    const cand = d && d[DRAFT_KEY];
+    const values = cand?.values && typeof cand.values === "object" ? Object.values(cand.values) : [];
+    const hasDraft = values.some((v) => (v || "").trim?.() !== "")
+      || (Array.isArray(cand?.customFields) && cand.customFields.some((f) => f && (cleanText(f.label) || cleanText(f.value))));
+    if (hasDraft && (isEmptyProfile(stored) || (cand.updatedAt || 0) > savedAt)) draft = cand;
   } catch (e) { /* no draft */ }
-  const merged = { ...base, ...stored, ...(draftValues || {}) };
+
+  const merged = { ...base, ...stored, ...(draft?.values || {}) };
   document.querySelectorAll("[data-key]").forEach((el) => {
     el.value = merged[el.dataset.key] || "";
   });
-  if (draftValues && draftHint) {
+
+  if (draft && Array.isArray(draft.customFields)) {
+    customFields = normalizeCustomFields(draft.customFields);
+  } else {
+    customFields = normalizeCustomFields(stored.customFields);
+  }
+  renderCustomFields();
+
+  if (draft && draftHint) {
     draftHint.style.display = "block";
     draftHint.textContent = "Restored your unsaved typing — click Save info to keep it.";
   }
@@ -175,53 +407,41 @@ async function loadProfile() {
   return { stored, firstRun };
 }
 loadProfile();
-loadResume();
+loadResumes();
 form.addEventListener("input", scheduleDraftSave);
-
-// The OS file dialog can close the action popup (notably on Wayland), which
-// would abort resume picking before anything is saved. Open a dedicated
-// picker window from the background worker instead.
-resumePickBtn?.addEventListener("click", async () => {
-  if (resumeHint) resumeHint.textContent = "Opening resume picker…";
-  try {
-    const res = await chrome.runtime.sendMessage({ action: "OPEN_RESUME_PICKER" });
-    if (!res?.ok) throw new Error("picker failed");
-  } catch (e) {
-    try {
-      await chrome.windows.create({ url: chrome.runtime.getURL("resume.html"), type: "popup", width: 520, height: 320, focused: true });
-    } catch (e2) {
-      if (resumeHint) resumeHint.textContent = "Could not open resume picker — try again or use Open in tab.";
-    }
-  }
-});
 
 // Reflect picks made in the separate picker window while this page stays open
 // (side panel / pop-out tab).
 try {
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== "local" || !changes?.[RESUME_KEY]) return;
-    savedResume = changes[RESUME_KEY].newValue || null;
-    renderResume();
-    if (resumeHint) {
-      resumeHint.textContent = savedResume?.name
-        ? `Saved ✓ ${savedResume.name} — auto-attached when you fill or click Upload Resume.`
-        : RESUME_HINT_DEFAULT;
+    if (area !== "local") return;
+    let changed = false;
+    let addedName = "";
+    RESUME_KEYS.forEach((key) => {
+      if (changes?.[key]) {
+        savedResumes[key] = changes[key].newValue || null;
+        changed = true;
+        if (changes[key].newValue?.name) addedName = changes[key].newValue.name;
+      }
+    });
+    if (changes?.[ACTIVE_RESUME_KEY]) {
+      activeResumeSlot = Math.max(1, Math.min(5, Number(changes[ACTIVE_RESUME_KEY].newValue) || 1));
+      changed = true;
+    }
+    if (changed) {
+      renderResumeSlots();
+      if (addedName && resumeHint) {
+        resumeHint.textContent = `Saved ✓ ${addedName} — the active resume is used when you fill or upload.`;
+      }
     }
   });
 } catch (e) { /* ignore */ }
-
-resumeRemoveBtn?.addEventListener("click", async () => {
-  try { await chrome.storage.local.remove(RESUME_KEY); } catch (e) {}
-  savedResume = null;
-  renderResume();
-  if (resumeHint) resumeHint.textContent = RESUME_HINT_DEFAULT;
-});
 
 // Persistent surfaces: pop-out tab and side panel stay open while the user
 // copies data from other tabs/windows (extension popups always close on blur).
 document.getElementById("popoutBtn")?.addEventListener("click", async () => {
   try {
-    await sessionSet({ values: collectForm(), updatedAt: Date.now() });
+    await sessionSet(collectDraft());
     await chrome.tabs.create({ url: chrome.runtime.getURL("popup.html?popout=1") });
     window.close();
   } catch (e) {
@@ -239,7 +459,7 @@ document.getElementById("buildResumeBtn")?.addEventListener("click", async () =>
 document.getElementById("sidePanelBtn")?.addEventListener("click", async () => {
   try {
     if (!chrome.sidePanel?.open) throw new Error("unsupported");
-    await sessionSet({ values: collectForm(), updatedAt: Date.now() });
+    await sessionSet(collectDraft());
     try { await chrome.sidePanel.setOptions({ path: "popup.html", enabled: true }); } catch (e) { /* optional */ }
     const win = await chrome.windows.getCurrent();
     await chrome.sidePanel.open({ windowId: win.id });
@@ -250,6 +470,7 @@ document.getElementById("sidePanelBtn")?.addEventListener("click", async () => {
 });
 
 document.getElementById("saveBtn").addEventListener("click", async () => {
+  cancelDraftSave();
   const data = {};
   document.querySelectorAll("[data-key]").forEach((el) => (data[el.dataset.key] = el.value.trim()));
   // Normalize skills to a clean comma-separated list: "a, b, c"
@@ -268,8 +489,19 @@ document.getElementById("saveBtn").addEventListener("click", async () => {
     status.textContent = "Please fill at least name, email or phone before saving.";
     return;
   }
-  await chrome.storage.local.set(data);
-  try { await chrome.storage.local.set({ [SAVE_TS_KEY]: Date.now() }); } catch (e) { /* ignore */ }
+
+  const cleanedCustom = normalizeCustomFields(customFields);
+  customFields = cleanedCustom;
+  renderCustomFields();
+  data.customFields = cleanedCustom.map((item) => ({ id: item.id, label: item.label, value: item.value }));
+
+  try {
+    await chrome.storage.local.set(data);
+    try { await chrome.storage.local.set({ [SAVE_TS_KEY]: Date.now() }); } catch (e) { /* ignore */ }
+  } catch (e) {
+    status.textContent = "Could not save — browser storage is unavailable.";
+    return;
+  }
   await sessionClear();
   if (draftHint) draftHint.style.display = "none";
   if (firstRunHint) firstRunHint.style.display = "none";
@@ -277,15 +509,23 @@ document.getElementById("saveBtn").addEventListener("click", async () => {
 });
 
 document.getElementById("clearBtn").addEventListener("click", async () => {
-  // Clear saved profile info but keep the chosen resume file.
-  let keepResume = null;
-  try { keepResume = (await chrome.storage.local.get(RESUME_KEY))[RESUME_KEY] || null; } catch (e) {}
-  await chrome.storage.local.clear();
-  if (keepResume) {
-    try { await chrome.storage.local.set({ [RESUME_KEY]: keepResume }); } catch (e) {}
-  }
+  cancelDraftSave();
+  // Clear saved profile info but keep the chosen resume files.
+  const keepResumes = {};
+  let active = 1;
+  try {
+    const stored = await chrome.storage.local.get([ACTIVE_RESUME_KEY, ...RESUME_KEYS]);
+    RESUME_KEYS.forEach((key) => { if (stored[key]) keepResumes[key] = stored[key]; });
+    active = Math.max(1, Math.min(5, Number(stored[ACTIVE_RESUME_KEY]) || 1));
+  } catch (e) {}
+  try {
+    await chrome.storage.local.clear();
+    await chrome.storage.local.set({ ...keepResumes, [ACTIVE_RESUME_KEY]: active });
+  } catch (e) {}
   await sessionClear();
   document.querySelectorAll("[data-key]").forEach((el) => (el.value = ""));
+  customFields = [];
+  renderCustomFields();
   if (draftHint) draftHint.style.display = "none";
   if (firstRunHint) firstRunHint.style.display = "block";
   if (detailsEl) detailsEl.open = true;
@@ -314,10 +554,10 @@ document.getElementById("uploadResumeBtn").addEventListener("click", async () =>
   status.textContent = "Uploading resume…";
   try {
     let stored = {};
-    try { stored = await chrome.storage.local.get(RESUME_KEY); } catch (e) {}
-    if (!stored?.[RESUME_KEY]?.data) {
-      status.textContent = "Choose a resume file first (see box below), then click Upload Resume.";
-      if (resumePickBtn) resumePickBtn.focus();
+    try { stored = await chrome.storage.local.get([ACTIVE_RESUME_KEY, ...RESUME_KEYS]); } catch (e) {}
+    const slot = Math.max(1, Math.min(5, Number(stored?.[ACTIVE_RESUME_KEY]) || 1));
+    if (!stored?.[RESUME_KEYS[slot - 1]]?.data) {
+      status.textContent = "Choose a resume file first (see box above), then click Upload Resume.";
       return;
     }
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -350,11 +590,11 @@ document.getElementById("uploadResumeBtn").addEventListener("click", async () =>
     if (results.some((r) => r?.reason === "no-upload-field")) {
       status.textContent = "No resume upload field found on this page.";
     } else if (results.some((r) => r?.reason === "bad-resume")) {
-      status.textContent = "Saved resume could not be read — choose it again below.";
+      status.textContent = "Saved resume could not be read — choose it again above.";
     } else if (results.some((r) => r?.reason === "attach-failed")) {
       status.textContent = "Found an upload field but could not attach the resume.";
     } else if (results.some((r) => r?.reason === "no-resume")) {
-      status.textContent = "Choose a resume file first (see box below), then click Upload Resume.";
+      status.textContent = "Choose a resume file first (see box above), then click Upload Resume.";
     } else {
       status.textContent = "Could not upload resume here (try reloading the page).";
     }

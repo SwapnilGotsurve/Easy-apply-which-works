@@ -20,10 +20,11 @@ Works on **Workday, Greenhouse, Lever, SmartRecruiters** and most custom job for
 ## Features
 
 - **One-click autofill** — saves your profile once, fills any application form with **Start Filling**.
-- **Resume attachment** — pick your resume once (PDF / DOC / DOCX, up to 10 MB) and it's attached automatically on every application.
+- **Resume slots** - save up to five resumes (PDF / DOC / DOCX, up to 10 MB), pick one as **Active**, and it's attached automatically on every application.
 - **Resume builder** — create a role-specific resume from six templates (Software Engineer, Data Analyst, Product Manager, Digital Marketing, Sales and Finance), then print/save it as PDF.
 - **Custom sections** — click the plus button to append a user-defined label and value section to the end of your resume.
-- **27 profile fields** — name, email, phone, address, DOB, gender, job title, company, experience, CTC, notice period, LinkedIn, GitHub, portfolio, website, skills, summary, cover letter, work authorization and more.
+- **27 profile fields** - name, email, phone, address, DOB, gender, job title, company, experience, CTC, notice period, LinkedIn, GitHub, portfolio, website, skills, summary, cover letter, work authorization and more.
+- **Additional fields** - click **+** to add your own label/value inputs (for example, SSC year and SSC percentage). They are saved with your profile and used by autofill.
 - **Smart field matching** — recognizes labels, placeholders, `autocomplete` attributes and nearby text.
 - **Modern site support** — plain HTML, React / Angular / Vue apps, Shadow DOM, custom elements and iframes.
 - **All frames filled** — handles forms embedded inside iframes.
@@ -50,7 +51,7 @@ Takes under a minute. No build step, no dependencies.
 Click the extension icon, fill in the fields under **My info**, and hit **Save info**. The next time you open it, everything is pre-filled.
 
 ### 2. Pick your resume once
-In the resume box, click **Choose file** and select your resume. It's stored locally and can be replaced or removed at any time.
+In the Resumes box, click **Choose** on a slot and select your file. You can save up to five resumes, replace or remove them at any time, and select which one is **Active**. Only the active resume is attached.
 
 ### 3. Fill any job application
 Open a job form → click the extension icon → hit **Start Filling**. That's it — fields are filled and your resume is attached.
@@ -68,7 +69,7 @@ Click **Build Resume** in the toolbar. Choose a role/template, edit the live res
 - Falls back to common drag-and-drop upload zones when there's no visible file input.
 - Picked once in the popup so the native file dialog never closes your popup; the extension re-creates the file securely when attaching it.
 - Some highly custom upload widgets may still require a manual file pick — the popup tells you if it couldn't attach the file.
-- **Clear saved info** resets your profile but keeps your resume. Use **Remove** next to the resume to delete it.
+- **Clear saved info** resets your profile (including additional fields) but keeps your resumes. Use **Remove** next to a resume slot to delete that file.
 
 ## Privacy
 
