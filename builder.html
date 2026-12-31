@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Resume Builder — Quick Job Apply Autofill</title>
+  <link rel="stylesheet" href="builder.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Resume Builder</h1>
+      <p>Choose a role, edit your details, and print/save as PDF.</p>
+    </div>
+    <button id="printBtn" type="button">Print / Save PDF</button>
+  </header>
+
+  <main>
+    <aside class="editor">
+      <section>
+        <h2>1. Choose role and template</h2>
+        <label class="field">Role
+          <select id="roleSelect">
+            <option value="software">Software Engineer</option>
+            <option value="data">Data Analyst</option>
+            <option value="product">Product Manager</option>
+            <option value="marketing">Digital Marketing</option>
+            <option value="sales">Sales</option>
+            <option value="finance">Finance</option>
+          </select>
+        </label>
+        <div id="templateGrid" class="template-grid"></div>
+      </section>
+
+      <section>
+        <h2>2. Personal details</h2>
+        <div class="grid">
+          <label class="field">Full name<input id="fullName" data-resume-field="fullName" /></label>
+          <label class="field">Job title<input id="jobTitle" data-resume-field="jobTitle" /></label>
+          <label class="field">Email<input id="email" data-resume-field="email" /></label>
+          <label class="field">Phone<input id="phone" data-resume-field="phone" /></label>
+          <label class="field">Location<input id="location" data-resume-field="location" /></label>
+          <label class="field">LinkedIn<input id="linkedin" data-resume-field="linkedin" /></label>
+          <label class="field full">Portfolio / GitHub<input id="portfolio" data-resume-field="portfolio" /></label>
+        </div>
+      </section>
+
+      <section>
+        <h2>3. Resume content</h2>
+        <label class="field">Professional summary<textarea id="summary" data-resume-field="summary" rows="4"></textarea></label>
+        <label class="field">Skills (comma separated)<textarea id="skills" data-resume-field="skills" rows="3"></textarea></label>
+        <label class="field">Experience<textarea id="experience" data-resume-field="experience" rows="7" placeholder="Company — Role | Dates&#10;• Achievement or responsibility"></textarea></label>
+        <label class="field">Education<textarea id="education" data-resume-field="education" rows="5" placeholder="University — Degree | Dates"></textarea></label>
+      </section>
+
+      <section>
+        <h2>4. Add section at the end</h2>
+        <p class="hint">Click + to add a label and input. It will appear at the end of the resume.</p>
+        <button id="addSectionBtn" class="add-section" type="button" title="Add custom section">+</button>
+        <div id="customSectionForm" class="custom-form" hidden>
+          <label class="field">Section label<input id="customLabel" placeholder="e.g. Certifications" /></label>
+          <label class="field">Section input<textarea id="customValue" rows="3" placeholder="e.g. AWS Certified Solutions Architect"></textarea></label>
+          <div class="custom-actions">
+            <button id="saveSectionBtn" type="button">Add to resume</button>
+            <button id="cancelSectionBtn" type="button">Cancel</button>
+          </div>
+        </div>
+        <div id="customSectionsList" class="custom-list"></div>
+      </section>
+    </aside>
+
+    <section class="preview-wrap">
+      <div class="preview-label">Live preview</div>
+      <article id="resumePreview" class="resume template-software"></article>
+    </section>
+  </main>
+
+  <script src="builder.js"></script>
+</body>
+</html>

@@ -228,6 +228,14 @@ document.getElementById("popoutBtn")?.addEventListener("click", async () => {
     status.textContent = "Could not open tab — your typing was auto-saved.";
   }
 });
+
+document.getElementById("buildResumeBtn")?.addEventListener("click", async () => {
+  try {
+    await chrome.tabs.create({ url: chrome.runtime.getURL("builder.html") });
+  } catch (e) {
+    status.textContent = "Could not open the resume builder.";
+  }
+});
 document.getElementById("sidePanelBtn")?.addEventListener("click", async () => {
   try {
     if (!chrome.sidePanel?.open) throw new Error("unsupported");

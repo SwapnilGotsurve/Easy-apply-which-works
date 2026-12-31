@@ -21,6 +21,8 @@ Works on **Workday, Greenhouse, Lever, SmartRecruiters** and most custom job for
 
 - **One-click autofill** — saves your profile once, fills any application form with **Start Filling**.
 - **Resume attachment** — pick your resume once (PDF / DOC / DOCX, up to 10 MB) and it's attached automatically on every application.
+- **Resume builder** — create a role-specific resume from six templates (Software Engineer, Data Analyst, Product Manager, Digital Marketing, Sales and Finance), then print/save it as PDF.
+- **Custom sections** — click the plus button to append a user-defined label and value section to the end of your resume.
 - **27 profile fields** — name, email, phone, address, DOB, gender, job title, company, experience, CTC, notice period, LinkedIn, GitHub, portfolio, website, skills, summary, cover letter, work authorization and more.
 - **Smart field matching** — recognizes labels, placeholders, `autocomplete` attributes and nearby text.
 - **Modern site support** — plain HTML, React / Angular / Vue apps, Shadow DOM, custom elements and iframes.
@@ -54,6 +56,9 @@ In the resume box, click **Choose file** and select your resume. It's stored loc
 Open a job form → click the extension icon → hit **Start Filling**. That's it — fields are filled and your resume is attached.
 
 Need only the resume attached? Use **Upload Resume**.
+
+### 4. Build a role-specific resume
+Click **Build Resume** in the toolbar. Choose a role/template, edit the live resume, add custom sections at the end, and use **Print / Save PDF**. Then choose the generated PDF in the existing resume box so it is attached automatically.
 
 > **Tip:** Some forms are long. Click **Open in tab** or **Side panel** to keep the popup open while you work.
 
